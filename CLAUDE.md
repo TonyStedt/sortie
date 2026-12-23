@@ -82,7 +82,7 @@ src/game.ts    the arcade machine: attract mode, credits, players taking turns, 
   localStorage). Then play goes to the other player or back to attract mode.
 - If `VITE_SCORES_URL` is set (CI uses the `SCORES_URL` repo variable), the table is shared via
   the score server in `worker/`: a Cloudflare Worker with a D1 database, serving several games
-  at `/scores/<game>`. Each game's rules (origins, table size, score limits, initials) are a row
+  at `/scores/<game>`. Each game's rules (origins, table size, score limits, initials, optional details) are a row
   in its `games` table (`worker/games/*.sql`). `HighScores` fetches (on page load and at game
   start) and sends in the background, and never blocks the game. localStorage caches the table
   and queues unsent entries, so offline play works as before. Setup is in `worker/README.md`.

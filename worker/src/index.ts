@@ -5,6 +5,8 @@
  *
  *   GET  /scores/:game  -> [{ initials, score }, ...]  the top N, best first
  *   POST /scores/:game  <- { initials, score }        add one entry
+ *
+ * Entries of a game with a `details` rule also carry a `details` string.
  */
 
 /** The parts of the D1 binding this Worker uses. */
@@ -24,7 +26,7 @@ interface Env {
   SUBMIT_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
-/** A row of `games` (migrations/0001_create_tables.sql). */
+/** A row of `games` (see migrations/). */
 interface Game {
   id: string;
   origins: string;
@@ -32,11 +34,15 @@ interface Game {
   max_score: number;
   score_step: number;
   initials: string;
+  /** Regex for the entries' details, or null if the game has none. */
+  details: string | null;
 }
 
 interface ScoreEntry {
   initials: string;
   score: number;
+  /** Only for games with a `details` rule. */
+  details?: string;
 }
 
 const ROUTE = /^\/scores\/([a-z0-9-]+)$/;
@@ -68,8 +74,8 @@ export default {
           }
           const entry = parseEntry(await request.text(), game);
           if (!entry) return text('Invalid entry', 400, cors);
-          await env.DB.prepare('INSERT INTO scores (game, initials, score) VALUES (?, ?, ?)')
-            .bind(game.id, entry.initials, entry.score)
+          await env.DB.prepare('INSERT INTO scores (game, initials, score, details) VALUES (?, ?, ?, ?)')
+            .bind(game.id, entry.initials, entry.score, entry.details ?? null)
             .run();
           return text('OK', 201, cors);
         }
@@ -85,8 +91,9 @@ export default {
 
 /** Best first; equal scores keep the order they were set in. */
 async function topScores(db: D1Database, game: Game): Promise<ScoreEntry[]> {
+  const columns = game.details === null ? 'initials, score' : 'initials, score, details';
   const { results } = await db
-    .prepare('SELECT initials, score FROM scores WHERE game = ? ORDER BY score DESC, id LIMIT ?')
+    .prepare(`SELECT ${columns} FROM scores WHERE game = ? ORDER BY score DESC, id LIMIT ?`)
     .bind(game.id, game.table_size)
     .all<ScoreEntry>();
   return results;
@@ -102,11 +109,13 @@ function parseEntry(body: string, game: Game): ScoreEntry | null {
     return null;
   }
   if (typeof data !== 'object' || data === null) return null;
-  const { initials, score } = data as Record<string, unknown>;
+  const { initials, score, details } = data as Record<string, unknown>;
   if (typeof initials !== 'string' || !new RegExp(game.initials).test(initials)) return null;
   if (typeof score !== 'number' || !Number.isInteger(score)) return null;
   if (score <= 0 || score > game.max_score || score % game.score_step !== 0) return null;
-  return { initials, score };
+  if (game.details === null) return { initials, score };
+  if (typeof details !== 'string' || !new RegExp(game.details).test(details)) return null;
+  return { initials, score, details };
 }
 
 function corsHeaders(origin: string): Record<string, string> {

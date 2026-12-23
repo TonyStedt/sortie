@@ -3,12 +3,16 @@
 A Cloudflare Worker with a D1 (SQLite) database that keeps shared high-score
 tables for any number of games. Each game has a row in the `games` table with
 its own rules (allowed origins, table size, maximum score, score step,
-initials pattern), so adding a game doesn't need a redeploy.
+initials pattern, optional details), so adding a game doesn't need a redeploy.
 
 ```
 GET  /scores/<game>   the top N as [{ "initials": "ACE", "score": 9000 }, ...]
 POST /scores/<game>   add { "initials": "ACE", "score": 9000 }
 ```
+
+A game can also keep a short text with each score, such as the route driven.
+Give it a `details` rule (a regex, see `games/escapade.sql`) and its entries
+carry a `"details"` string both ways. Without the rule there are none.
 
 Without it (no `VITE_SCORES_URL`), SORTIE keeps high scores in each player's
 browser.
@@ -61,6 +65,8 @@ ready-made client (background sync, offline queue).
 
 To change a game's rules, edit its file and run the same command again.
 
+`games/escapade.sql` is ESCAPADE, which lives in its own repo.
+
 ## Local development
 
 You don't need an account for this:
@@ -86,7 +92,7 @@ npx wrangler d1 execute arcade-scores --remote --command "DELETE FROM scores WHE
 ```
 
 Schema changes go in a new file in `migrations/` (e.g. `0002_...sql`). Apply
-it with `npm run db:migrate`.
+it with `npm run db:migrate`, and do that before deploying a Worker that needs it.
 
 ## Limits
 
